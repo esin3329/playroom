@@ -1,5 +1,5 @@
 const games = [
-  { id: 'last-ember', title: '라스트엠버', art: 'afterglow.webp', url: 'https://esin3329.github.io/last-ember/' },
+  { id: 'last-ember', title: '라스트엠버', art: 'afterglow.webp', url: 'https://last-ember-bib.pages.dev/' },
   { id: 'neon-bastion', title: '네온바스티온', art: 'neon-drive.webp', url: 'https://esin3329.github.io/neon-bastion/' },
   { id: 'orbit-arena', title: 'Orbit Arena', art: 'orbit-arena.png', url: 'https://orbit-arena-server.qlqlf2226.workers.dev/' }
 ];

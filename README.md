@@ -7,10 +7,10 @@
 1. 각 게임 저장소의 기본 브랜치(`main`)에 변경을 반영합니다.
 2. 게임 저장소에서 검증과 배포를 완료합니다.
    - **neon-bastion**: `CI`가 규칙·UI·효과·밸런스 검사를 실행하고, GitHub Pages의 `pages build and deployment`가 정적 파일을 게시합니다.
-   - **last-ember**: `Deploy to GitHub Pages`가 `npm ci`, `npm test`, `npm run build`를 거쳐 `dist/`를 게시합니다.
+   - **last-ember**: `Deploy to GitHub Pages`가 `npm ci`, `npm test`, `npm run build`를 거쳐 `dist/`를 GitHub Pages 정적 미러로 게시합니다. playroom 카드가 여는 공식 프로덕션은 `https://last-ember-bib.pages.dev/`의 Cloudflare Pages이며, 저장소 README의 절차에 따라 `npm ci && npm run build` 후 `npx wrangler pages deploy dist --project-name last-ember --branch main`으로 별도 배포합니다. Cloudflare Pages Function은 같은 출처 `/api/*`를 VM의 Node 랭킹 서버로 전달하고, GitHub Pages는 랭킹 API 없는 정적 백업으로 유지합니다.
    - **orbit-arena-server**: `CI`의 `test`·`supabase`·`docker`·`cloudflare` 잡이 Node 서버와 Cloudflare Workers 경로를 검증합니다. 이어지는 `deploy` 잡은 Cloudflare 자격 증명이 있을 때 Workers에 배포하고 `/health`를 확인하며, 자격 증명이 없으면 배포와 프로덕션 헬스체크를 건너뜁니다. 브라우저 클라이언트와 WebSocket/REST 서버는 같은 Workers 주소를 사용합니다.
-3. playroom은 같은 공개 URL을 사용하므로 게임 코드가 바뀌었다는 이유만으로 playroom 파일을 복사하거나 다시 배포할 필요가 없습니다. 전시 이름, 대표 이미지, URL이 바뀌는 경우에만 `games.js`와 로컬 이미지를 별도로 수정합니다. Orbit Arena의 GitHub Pages 주소는 사용하지 않습니다.
-4. 아래 명령으로 세 저장소의 최신 기본 브랜치 커밋, 해당 커밋의 필수 GitHub Actions 성공 기록, 공개 페이지 응답, playroom 링크를 함께 확인합니다. Orbit Arena는 추가로 `deploy` 잡의 프로덕션 헬스체크 단계와 라이브 `/health`의 `status`, `dbOk`, `protocolVersion`을 검사합니다.
+3. playroom은 같은 공개 URL을 사용하므로 게임 코드가 바뀌었다는 이유만으로 playroom 파일을 복사하거나 다시 배포할 필요가 없습니다. 전시 이름, 대표 이미지, URL이 바뀌는 경우에만 `games.js`와 로컬 이미지를 별도로 수정합니다. Last Ember는 Cloudflare Pages, Orbit Arena는 Cloudflare Workers를 사용하며 둘의 GitHub Pages 주소는 카드에 사용하지 않습니다.
+4. 아래 명령으로 세 저장소의 최신 기본 브랜치 커밋, 해당 커밋의 필수 GitHub Actions 성공 기록, 공개 페이지 응답, playroom 링크를 함께 확인합니다. Last Ember는 Cloudflare Pages 문서가 최신 GitHub Pages 미러와 일치하는지와 `/api/health`의 `ok`, `simVersion`을 추가로 검사합니다. Orbit Arena는 `deploy` 잡의 프로덕션 헬스체크 단계와 라이브 `/health`의 `status`, `dbOk`, `protocolVersion`을 검사합니다.
 
 ```sh
 node tools/check-game-updates.mjs
@@ -20,4 +20,4 @@ Node.js 24 기준으로 작성했으며 패키지 설치는 필요 없습니다.
 
 Orbit Arena에서 `Verify production health`가 `skipped`로 보고되면 최신 커밋의 자동 배포는 확인되지 않은 상태입니다. 명령은 현재 라이브 서비스의 `/health`를 별도로 검사하지만, 이 응답만으로 라이브 서버가 최신 커밋과 같다고 단정하지는 않습니다. 이 경고를 해소하려면 저장소의 Cloudflare 배포 설정과 실제 배포 기록을 확인해야 합니다.
 
-last-ember는 서비스 워커를 사용하므로 이미 열린 탭이나 설치형 앱에는 새 배포가 즉시 섞여 적용되지 않습니다. 모든 창을 닫은 뒤 다시 열 때 새 버전이 적용됩니다. playroom이 사용하는 GitHub Pages와 별도인 Cloudflare Pages 미러 및 랭킹 서버 배포는 각 게임 저장소의 README 절차를 따릅니다.
+last-ember는 서비스 워커를 사용하므로 이미 열린 탭이나 설치형 앱에는 새 배포가 즉시 섞여 적용되지 않습니다. 모든 창을 닫은 뒤 다시 열 때 새 버전이 적용됩니다. playroom 카드는 Cloudflare Pages 프로덕션을 사용하고, GitHub Pages는 정적 미러·백업으로만 유지합니다. Cloudflare Pages Function은 `/api/*` 요청에 `PAGES_API_ORIGIN`의 Tailscale Funnel을 통해 VM Node 서버로 연결하며, SQLite와 점수 검증은 VM에 남습니다. 이 랭킹 서버와 Cloudflare Pages 배포는 last-ember 저장소의 README 절차를 따릅니다.

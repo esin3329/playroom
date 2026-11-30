@@ -12,6 +12,10 @@ const games = [
   {
     repo: 'last-ember',
     title: 'LAST EMBER',
+    pageUrl: 'https://last-ember-bib.pages.dev/',
+    mirrorUrl: 'https://esin3329.github.io/last-ember/',
+    healthUrl: 'https://last-ember-bib.pages.dev/api/health',
+    healthKind: 'last-ember',
     workflows: ['Deploy to GitHub Pages'],
   },
   {
@@ -92,6 +96,17 @@ for (const game of games) {
   if (!html.includes(`<title>${game.title}`)) throw new Error(`${pageUrl}에서 ${game.title} 제목을 확인할 수 없습니다.`);
   console.log(`  ✓ ${pageUrl} HTTP ${page.status}, ${game.title} 확인`);
 
+  if (game.mirrorUrl) {
+    const mirror = await fetch(game.mirrorUrl, {
+      headers: { 'Cache-Control': 'no-cache' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!mirror.ok) throw new Error(`${game.mirrorUrl}: HTTP ${mirror.status}`);
+    const mirrorHtml = await mirror.text();
+    if (mirrorHtml !== html) throw new Error(`${pageUrl} 문서가 최신 정적 미러 ${game.mirrorUrl}와 다릅니다.`);
+    console.log(`  ✓ Cloudflare Pages 문서가 최신 GitHub Pages 미러와 일치`);
+  }
+
   if (game.healthUrl) {
     const response = await fetch(game.healthUrl, {
       headers: { 'Cache-Control': 'no-cache' },
@@ -99,10 +114,17 @@ for (const game of games) {
     });
     if (!response.ok) throw new Error(`${game.healthUrl}: HTTP ${response.status}`);
     const health = await response.json();
-    if (health.status !== 'ok' || health.dbOk !== true || !Number.isInteger(health.protocolVersion)) {
-      throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
+    if (game.healthKind === 'last-ember') {
+      if (health.ok !== true || !Number.isInteger(health.simVersion)) {
+        throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
+      }
+      console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, ok=true, simVersion=${health.simVersion}`);
+    } else {
+      if (health.status !== 'ok' || health.dbOk !== true || !Number.isInteger(health.protocolVersion)) {
+        throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
+      }
+      console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, status=ok, db=${health.db}, protocolVersion=${health.protocolVersion}`);
     }
-    console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, status=ok, db=${health.db}, protocolVersion=${health.protocolVersion}`);
   }
 }
 

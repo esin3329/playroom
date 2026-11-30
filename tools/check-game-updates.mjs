@@ -1,4 +1,4 @@
-// playroom이 연결한 두 게임의 최신 main 커밋, Pages 배포, 공개 페이지를 검사한다.
+// playroom이 연결한 게임의 최신 커밋, 배포/헬스체크, 공개 페이지를 검사한다.
 // 네트워크 읽기만 수행하며 저장소나 배포를 변경하지 않는다.
 import { readFile } from 'node:fs/promises';
 
@@ -13,6 +13,16 @@ const games = [
     repo: 'last-ember',
     title: 'LAST EMBER',
     workflows: ['Deploy to GitHub Pages'],
+  },
+  {
+    repo: 'orbit-arena-server',
+    id: 'orbit-arena',
+    title: 'Orbit Arena',
+    pageUrl: 'https://orbit-arena-server.qlqlf2226.workers.dev/',
+    healthUrl: 'https://orbit-arena-server.qlqlf2226.workers.dev/health',
+    workflows: ['CI'],
+    deploymentJob: 'deploy',
+    deploymentHealthStep: 'Verify production health',
   },
 ];
 
@@ -34,15 +44,17 @@ async function githubJson(path) {
 const gallerySource = await readFile(new URL('../games.js', import.meta.url), 'utf8');
 
 for (const game of games) {
-  const pageUrl = `https://${owner}.github.io/${game.repo}/`;
-  if (!gallerySource.includes(`{ id: '${game.repo}'`) || !gallerySource.includes(`url: '${pageUrl}'`)) {
-    throw new Error(`games.js에서 ${game.repo}의 ID 또는 Pages URL이 일치하지 않습니다.`);
+  const id = game.id ?? game.repo;
+  const pageUrl = game.pageUrl ?? `https://${owner}.github.io/${game.repo}/`;
+  if (!gallerySource.includes(`{ id: '${id}'`) || !gallerySource.includes(`url: '${pageUrl}'`)) {
+    throw new Error(`games.js에서 ${id}의 ID 또는 공개 URL이 일치하지 않습니다.`);
   }
 
   const repository = await githubJson(`/repos/${owner}/${game.repo}`);
   const branch = repository.default_branch;
   const commit = await githubJson(`/repos/${owner}/${game.repo}/commits/${encodeURIComponent(branch)}`);
   const runs = await githubJson(`/repos/${owner}/${game.repo}/actions/runs?per_page=100`);
+  const successfulRuns = new Map();
 
   console.log(`\n${game.repo}: ${branch} ${commit.sha}`);
   for (const workflow of game.workflows) {
@@ -54,7 +66,21 @@ for (const game of games) {
       candidate.conclusion === 'success'
     );
     if (!run) throw new Error(`${game.repo} 최신 커밋의 성공한 ${workflow} 실행을 찾을 수 없습니다.`);
+    successfulRuns.set(workflow, run);
     console.log(`  ✓ ${workflow} #${run.run_number}: ${run.html_url}`);
+  }
+
+  if (game.deploymentJob) {
+    const run = successfulRuns.get('CI');
+    const jobs = await githubJson(`/repos/${owner}/${game.repo}/actions/runs/${run.id}/jobs?per_page=100`);
+    const deploy = jobs.jobs.find(job => job.name === game.deploymentJob && job.conclusion === 'success');
+    if (!deploy) throw new Error(`${game.repo} 최신 CI의 성공한 ${game.deploymentJob} 잡을 찾을 수 없습니다.`);
+    const verification = deploy.steps.find(step => step.name === game.deploymentHealthStep);
+    if (verification?.conclusion === 'success') {
+      console.log(`  ✓ ${game.deploymentJob} / ${game.deploymentHealthStep}`);
+    } else {
+      console.log(`  ⚠ ${game.deploymentJob} / ${game.deploymentHealthStep}: ${verification?.conclusion ?? '없음'} — 최신 커밋의 자동 배포는 확인되지 않았습니다.`);
+    }
   }
 
   const page = await fetch(pageUrl, {
@@ -65,6 +91,19 @@ for (const game of games) {
   const html = await page.text();
   if (!html.includes(`<title>${game.title}`)) throw new Error(`${pageUrl}에서 ${game.title} 제목을 확인할 수 없습니다.`);
   console.log(`  ✓ ${pageUrl} HTTP ${page.status}, ${game.title} 확인`);
+
+  if (game.healthUrl) {
+    const response = await fetch(game.healthUrl, {
+      headers: { 'Cache-Control': 'no-cache' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`${game.healthUrl}: HTTP ${response.status}`);
+    const health = await response.json();
+    if (health.status !== 'ok' || health.dbOk !== true || !Number.isInteger(health.protocolVersion)) {
+      throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
+    }
+    console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, status=ok, db=${health.db}, protocolVersion=${health.protocolVersion}`);
+  }
 }
 
-console.log('\n두 게임 모두 최신 기본 브랜치의 배포와 playroom 링크가 확인됐습니다.');
+console.log(`\n${games.length}개 게임의 최신 커밋 검증과 공개 서비스 상태를 확인했습니다.`);

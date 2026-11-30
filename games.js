@@ -1,6 +1,6 @@
 const games = [
   { id: 'last-ember', title: '라스트엠버', art: 'afterglow.webp', url: 'https://esin3329.github.io/last-ember/' },
-  { id: 'neon-bester', title: '네온베스터', art: 'neon-drive.webp', url: 'https://esin3329.github.io/neon-bastion/' }
+  { id: 'neon-bastion', title: '네온바스티온', art: 'neon-drive.webp', url: 'https://esin3329.github.io/neon-bastion/' }
 ];
 const list = document.querySelector('#games');
 const dialog = document.querySelector('dialog');

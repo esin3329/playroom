@@ -1,6 +1,8 @@
 // playroom이 연결한 게임의 최신 커밋, 배포/헬스체크, 공개 페이지를 검사한다.
 // 네트워크 읽기만 수행하며 저장소나 배포를 변경하지 않는다.
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
 
 const owner = 'esin3329';
 const games = [
@@ -28,6 +30,17 @@ const games = [
     deploymentJob: 'deploy',
     deploymentHealthStep: 'Verify production health',
   },
+  {
+    repo: 'idle-game-server',
+    id: 'idle-game-server',
+    title: 'idle-game-server Admin',
+    pageUrl: 'https://idle-game-server.qlqlf2226.workers.dev/',
+    healthUrl: 'https://idle-game-server.qlqlf2226.workers.dev/health',
+    readyUrl: 'https://idle-game-server.qlqlf2226.workers.dev/ready',
+    healthKind: 'idle-game-server',
+    workflows: ['CI'],
+    manualDeployWarning: 'worker / wrangler deploy --dry-run: CI는 번들만 검증하며 최신 커밋의 자동 배포는 확인하지 않습니다.',
+  },
 ];
 
 const headers = {
@@ -45,15 +58,62 @@ async function githubJson(path) {
   return response.json();
 }
 
-const gallerySource = await readFile(new URL('../games.js', import.meta.url), 'utf8');
+const repoRoot = new URL('../', import.meta.url);
+const gallerySource = await readFile(new URL('games.js', repoRoot), 'utf8');
+const gamesDecl = gallerySource.match(/^\s*const\s+games\s*=\s*\[[\s\S]*?\]\s*;(?=\s*const\s+list\s*=)/m)?.[0];
+if (!gamesDecl) throw new Error('games.js에서 games 배열 선언을 찾을 수 없습니다.');
+const galleryGames = runInNewContext(`${gamesDecl}; games`, Object.create(null), { timeout: 1000 });
+if (!Array.isArray(galleryGames)) throw new Error('games.js의 games가 배열이 아닙니다.');
+
+const monitoredIds = new Set();
+for (const game of games) {
+  const id = game.id ?? game.repo;
+  if (monitoredIds.has(id)) throw new Error(`검사 목록에 중복된 ID가 있습니다: ${id}`);
+  monitoredIds.add(id);
+}
+
+const entries = new Map();
+for (const entry of galleryGames) {
+  const id = entry?.id;
+  if (typeof id !== 'string' || !id.trim()) throw new Error('games.js에 ID가 없는 항목이 있습니다.');
+  if (entries.has(id)) throw new Error(`games.js에 중복된 ID가 있습니다: ${id}`);
+  if (!monitoredIds.has(id)) throw new Error(`games.js의 ${id} 항목이 검사 목록에 없습니다.`);
+  entries.set(id, entry);
+}
 
 for (const game of games) {
   const id = game.id ?? game.repo;
   const pageUrl = game.pageUrl ?? `https://${owner}.github.io/${game.repo}/`;
-  if (!gallerySource.includes(`{ id: '${id}'`) || !gallerySource.includes(`url: '${pageUrl}'`)) {
-    throw new Error(`games.js에서 ${id}의 ID 또는 공개 URL이 일치하지 않습니다.`);
+  const entry = entries.get(id);
+  if (!entry) throw new Error(`games.js에서 ${id} 항목을 찾을 수 없습니다.`);
+  if (entry.url !== pageUrl) {
+    throw new Error(`games.js에서 ${id}의 공개 URL이 일치하지 않습니다.`);
   }
+  if (entry.repo !== `https://github.com/${owner}/${game.repo}`) {
+    throw new Error(`games.js에서 ${id}의 GitHub 저장소 URL이 일치하지 않습니다.`);
+  }
+  const { art } = entry;
+  if (typeof art !== 'string' || !art.trim() || art !== art.trim() ||
+      art.startsWith('/') || /[:\\?#\x00-\x1f]/.test(art) ||
+      art.replace(/%2e/gi, '.').split('/').includes('..')) {
+    throw new Error(`${id}의 전시 이미지는 저장소 내부의 상대 경로여야 합니다: ${art}`);
+  }
+  const artUrl = new URL(art, repoRoot);
+  if (!artUrl.href.startsWith(repoRoot.href)) {
+    throw new Error(`${id}의 전시 이미지 경로가 저장소를 벗어납니다: ${art}`);
+  }
+  try {
+    if (!pathToFileURL(await realpath(artUrl)).href.startsWith(repoRoot.href) ||
+        !(await stat(artUrl)).isFile()) {
+      throw new Error('저장소 내부의 일반 파일이 아닙니다.');
+    }
+  } catch (cause) {
+    throw new Error(`${id}의 전시 이미지가 없거나 저장소 내부의 일반 파일이 아닙니다: ${art}`, { cause });
+  }
+}
 
+for (const game of games) {
+  const pageUrl = entries.get(game.id ?? game.repo).url;
   const repository = await githubJson(`/repos/${owner}/${game.repo}`);
   const branch = repository.default_branch;
   const commit = await githubJson(`/repos/${owner}/${game.repo}/commits/${encodeURIComponent(branch)}`);
@@ -73,6 +133,8 @@ for (const game of games) {
     successfulRuns.set(workflow, run);
     console.log(`  ✓ ${workflow} #${run.run_number}: ${run.html_url}`);
   }
+
+  if (game.manualDeployWarning) console.log(`  ⚠ ${game.manualDeployWarning}`);
 
   if (game.deploymentJob) {
     const run = successfulRuns.get('CI');
@@ -119,12 +181,30 @@ for (const game of games) {
         throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
       }
       console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, ok=true, simVersion=${health.simVersion}`);
+    } else if (game.healthKind === 'idle-game-server') {
+      if (health?.status !== 'ok' || typeof health.uptime !== 'number' || health.environment !== 'production') {
+        throw new Error(`${game.healthUrl}의 프로덕션 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
+      }
+      console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, status=ok, environment=${health.environment}`);
     } else {
       if (health.status !== 'ok' || health.dbOk !== true || !Number.isInteger(health.protocolVersion)) {
         throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
       }
       console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, status=ok, db=${health.db}, protocolVersion=${health.protocolVersion}`);
     }
+  }
+
+  if (game.readyUrl) {
+    const response = await fetch(game.readyUrl, {
+      headers: { 'Cache-Control': 'no-cache' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`${game.readyUrl}: HTTP ${response.status}`);
+    const ready = await response.json();
+    if (ready?.status !== 'ready' || ready.checks?.database !== 'connected') {
+      throw new Error(`${game.readyUrl}의 서비스 준비 상태 또는 데이터베이스 연결이 정상이 아닙니다: ${JSON.stringify(ready)}`);
+    }
+    console.log(`  ✓ ${game.readyUrl} HTTP ${response.status}, status=ready, database=${ready.checks.database}`);
   }
 }
 

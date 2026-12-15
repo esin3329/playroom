@@ -1,16 +1,17 @@
 # PLAYROOM
 
-라스트엠버, 네온바스티온, Orbit Arena를 소개하는 정적 게임 전시관입니다. `games.js`는 각 게임의 공개 URL을 열 뿐이며, 게임 소스나 빌드 산출물을 이 저장소에 복사하지 않습니다. 전시 이미지는 로컬 파일로 관리합니다.
+라스트엠버, 네온바스티온, 오르빗 아레나, 아이들 게임 서버를 소개하는 정적 게임 전시관입니다. 카드를 선택하면 상세 모달에 프로젝트 요약, 게임 플레이 또는 관리자 페이지 열기 버튼, GitHub 저장소 링크가 표시됩니다. 공개 URL과 저장소 링크는 `games.js`에서 관리하고 전시 이미지는 로컬 파일로 보관합니다. 게임 소스나 빌드 산출물은 이 저장소에 복사하지 않습니다.
 
 ## 게임 업데이트 반영 흐름
 
-1. 각 게임 저장소의 기본 브랜치(`main`)에 변경을 반영합니다.
+1. 각 게임 저장소의 기본 브랜치(`idle-game-server`는 `master`, 나머지는 `main`)에 변경을 반영합니다.
 2. 게임 저장소에서 검증과 배포를 완료합니다.
    - **neon-bastion**: `CI`가 규칙·UI·효과·밸런스 검사를 실행하고, GitHub Pages의 `pages build and deployment`가 정적 파일을 게시합니다.
    - **last-ember**: `Deploy to GitHub Pages`가 `npm ci`, `npm test`, `npm run build`를 거쳐 `dist/`를 GitHub Pages 정적 미러로 게시합니다. playroom 카드가 여는 공식 프로덕션은 `https://last-ember-bib.pages.dev/`의 Cloudflare Pages이며, 저장소 README의 절차에 따라 `npm ci && npm run build` 후 `npx wrangler pages deploy dist --project-name last-ember --branch main`으로 별도 배포합니다. Cloudflare Pages Function은 같은 출처 `/api/*`를 VM의 Node 랭킹 서버로 전달하고, GitHub Pages는 랭킹 API 없는 정적 백업으로 유지합니다.
    - **orbit-arena-server**: `CI`의 `test`·`supabase`·`docker`·`cloudflare` 잡이 Node 서버와 Cloudflare Workers 경로를 검증합니다. 이어지는 `deploy` 잡은 Cloudflare 자격 증명이 있을 때 Workers에 배포하고 `/health`를 확인하며, 자격 증명이 없으면 배포와 프로덕션 헬스체크를 건너뜁니다. 브라우저 클라이언트와 WebSocket/REST 서버는 같은 Workers 주소를 사용합니다.
-3. playroom은 같은 공개 URL을 사용하므로 게임 코드가 바뀌었다는 이유만으로 playroom 파일을 복사하거나 다시 배포할 필요가 없습니다. 전시 이름, 대표 이미지, URL이 바뀌는 경우에만 `games.js`와 로컬 이미지를 별도로 수정합니다. Last Ember는 Cloudflare Pages, Orbit Arena는 Cloudflare Workers를 사용하며 둘의 GitHub Pages 주소는 카드에 사용하지 않습니다.
-4. 아래 명령으로 세 저장소의 최신 기본 브랜치 커밋, 해당 커밋의 필수 GitHub Actions 성공 기록, 공개 페이지 응답, playroom 링크를 함께 확인합니다. Last Ember는 Cloudflare Pages 문서가 최신 GitHub Pages 미러와 일치하는지와 `/api/health`의 `ok`, `simVersion`을 추가로 검사합니다. Orbit Arena는 `deploy` 잡의 프로덕션 헬스체크 단계와 라이브 `/health`의 `status`, `dbOk`, `protocolVersion`을 검사합니다.
+   - **idle-game-server**의 기본 브랜치는 `master`이며 `CI`가 `unit`·`postgres`·`worker` 잡을 실행합니다. Cloudflare Workers(`https://idle-game-server.qlqlf2226.workers.dev/`)는 Hono 게임 API(`/api/*`), 운영자용 Admin 페이지(`/`), `/health`, `/ready`를 제공합니다. 실제 게임 **Core Forge**는 Unity Android 클라이언트입니다.
+3. 네 저장소의 공개 URL이 그대로라면 게임이나 서버를 업데이트해도 playroom에 파일을 복사하거나 전시관을 다시 배포할 필요가 없습니다. 전시 정보나 링크가 바뀌면 `games.js`를 수정하고, 대표 이미지가 바뀌면 로컬 파일도 교체합니다. 라스트엠버는 Cloudflare Pages로, 오르빗 아레나와 아이들 게임 서버는 각각 Cloudflare Workers의 게임과 Admin 페이지로 연결합니다.
+4. 아래 명령으로 네 저장소의 최신 기본 브랜치 커밋, 해당 커밋의 필수 GitHub Actions 성공 기록, 공개 페이지 응답을 확인합니다. 각 `games.js` 항목의 공개 URL과 GitHub 저장소 링크(`repo`)가 맞는지, 로컬 전시 이미지 파일(`art`)이 존재하는지도 확인합니다. Last Ember는 Cloudflare Pages 문서가 최신 GitHub Pages 미러와 일치하는지와 `/api/health`의 `ok`, `simVersion`을 추가로 검사합니다. Orbit Arena는 `deploy` 잡의 프로덕션 헬스체크 단계와 라이브 `/health`의 `status`, `dbOk`, `protocolVersion`을 검사합니다. `idle-game-server`는 `/health`의 `status`, `uptime`, `environment`와 `/ready`의 `status`, `checks.database`를 검사합니다.
 
 ```sh
 node tools/check-game-updates.mjs

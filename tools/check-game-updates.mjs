@@ -1,6 +1,6 @@
 // playroom이 연결한 게임의 최신 커밋, 배포/헬스체크, 공개 페이지를 검사한다.
 // 네트워크 읽기만 수행하며 저장소나 배포를 변경하지 않는다.
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 
 const owner = 'esin3329';
 const games = [
@@ -28,6 +28,16 @@ const games = [
     deploymentJob: 'deploy',
     deploymentHealthStep: 'Verify production health',
   },
+  {
+    repo: 'idle-game-server',
+    id: 'idle-game-server',
+    title: 'idle-game-server Admin',
+    pageUrl: 'https://idle-game-server.qlqlf2226.workers.dev/',
+    healthUrl: 'https://idle-game-server.qlqlf2226.workers.dev/health',
+    readyUrl: 'https://idle-game-server.qlqlf2226.workers.dev/ready',
+    healthKind: 'idle-game-server',
+    workflows: ['CI'],
+  },
 ];
 
 const headers = {
@@ -46,12 +56,25 @@ async function githubJson(path) {
 }
 
 const gallerySource = await readFile(new URL('../games.js', import.meta.url), 'utf8');
+const entries = gallerySource.match(/\{[^{}]*\}/g) ?? [];
 
 for (const game of games) {
   const id = game.id ?? game.repo;
   const pageUrl = game.pageUrl ?? `https://${owner}.github.io/${game.repo}/`;
-  if (!gallerySource.includes(`{ id: '${id}'`) || !gallerySource.includes(`url: '${pageUrl}'`)) {
-    throw new Error(`games.js에서 ${id}의 ID 또는 공개 URL이 일치하지 않습니다.`);
+  const entry = entries.find(block => block.match(/\bid:\s*'([^']+)'/)?.[1] === id);
+  if (!entry) throw new Error(`games.js에서 ${id} 항목을 찾을 수 없습니다.`);
+  if (entry.match(/\burl:\s*'([^']+)'/)?.[1] !== pageUrl) {
+    throw new Error(`games.js에서 ${id}의 공개 URL이 일치하지 않습니다.`);
+  }
+  if (entry.match(/\brepo:\s*'([^']+)'/)?.[1] !== `https://github.com/${owner}/${game.repo}`) {
+    throw new Error(`games.js에서 ${id}의 GitHub 저장소 URL이 일치하지 않습니다.`);
+  }
+  const art = entry.match(/\bart:\s*'([^']+)'/)?.[1];
+  if (!art) throw new Error(`games.js에서 ${id}의 전시 이미지 경로를 찾을 수 없습니다.`);
+  try {
+    await access(new URL(`../${art}`, import.meta.url));
+  } catch (cause) {
+    throw new Error(`${id}의 로컬 전시 이미지 파일을 확인할 수 없습니다: ${art}`, { cause });
   }
 
   const repository = await githubJson(`/repos/${owner}/${game.repo}`);
@@ -119,12 +142,30 @@ for (const game of games) {
         throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
       }
       console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, ok=true, simVersion=${health.simVersion}`);
+    } else if (game.healthKind === 'idle-game-server') {
+      if (health?.status !== 'ok' || typeof health.uptime !== 'number' || health.environment !== 'production') {
+        throw new Error(`${game.healthUrl}의 프로덕션 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
+      }
+      console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, status=ok, environment=${health.environment}`);
     } else {
       if (health.status !== 'ok' || health.dbOk !== true || !Number.isInteger(health.protocolVersion)) {
         throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
       }
       console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, status=ok, db=${health.db}, protocolVersion=${health.protocolVersion}`);
     }
+  }
+
+  if (game.readyUrl) {
+    const response = await fetch(game.readyUrl, {
+      headers: { 'Cache-Control': 'no-cache' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`${game.readyUrl}: HTTP ${response.status}`);
+    const ready = await response.json();
+    if (ready?.status !== 'ready' || ready.checks?.database !== 'connected') {
+      throw new Error(`${game.readyUrl}의 서비스 준비 상태 또는 데이터베이스 연결이 정상이 아닙니다: ${JSON.stringify(ready)}`);
+    }
+    console.log(`  ✓ ${game.readyUrl} HTTP ${response.status}, status=ready, database=${ready.checks.database}`);
   }
 }
 

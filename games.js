@@ -1,7 +1,8 @@
 const games = [
-  { id: 'last-ember', title: '라스트엠버', art: 'afterglow.webp', url: 'https://last-ember-bib.pages.dev/' },
-  { id: 'neon-bastion', title: '네온바스티온', art: 'neon-drive.webp', url: 'https://esin3329.github.io/neon-bastion/' },
-  { id: 'orbit-arena', title: 'Orbit Arena', art: 'orbit-arena.png', url: 'https://orbit-arena-server.qlqlf2226.workers.dev/' }
+  { id: 'last-ember', title: '라스트엠버', tag: 'WEB GAME', art: 'afterglow.webp', url: 'https://last-ember-bib.pages.dev/', cta: '게임 플레이', repo: 'https://github.com/esin3329/last-ember', summary: '3분을 버티고 보스를 잡는 탑다운 로그라이크 액션입니다. 브라우저에서 바로 플레이할 수 있으며 서버 리플레이 검증으로 랭킹을 기록합니다.' },
+  { id: 'neon-bastion', title: '네온바스티온', tag: 'WEB GAME', art: 'neon-drive.webp', url: 'https://esin3329.github.io/neon-bastion/', cta: '게임 플레이', repo: 'https://github.com/esin3329/neon-bastion', summary: '타워로 미로를 직접 설계하는 전략 타워 디펜스입니다. 일일 챌린지와 8종 타워 특화 트리를 브라우저에서 바로 즐길 수 있습니다.' },
+  { id: 'orbit-arena', title: '오르빗 아레나', tag: 'MULTIPLAYER · WEB', art: 'orbit-arena.webp', url: 'https://orbit-arena-server.qlqlf2226.workers.dev/', cta: '게임 플레이', repo: 'https://github.com/esin3329/orbit-arena-server', summary: '30Hz 서버 권위형 실시간 멀티플레이 아레나 슈터입니다. 클라이언트 예측·보간, 지연 보상, v5 바이너리 델타 스냅샷을 Cloudflare Workers에서 바로 체험할 수 있습니다.' },
+  { id: 'idle-game-server', title: '아이들 게임 서버', tag: 'GAME SERVER · ADMIN', art: 'idle-game-server.webp', url: 'https://idle-game-server.qlqlf2226.workers.dev/', cta: '관리자 페이지 열기', repo: 'https://github.com/esin3329/idle-game-server', summary: '방치형 메카 게임 Core Forge의 백엔드 서버와 운영자 콘솔입니다. 실제 게임은 Unity Android 클라이언트이며, 라이브 Workers 주소에서는 로그인 후 관리자 페이지를 확인할 수 있습니다.' }
 ];
 const list = document.querySelector('#games');
 const dialog = document.querySelector('dialog');
@@ -12,18 +13,33 @@ for (const game of games) {
   const image = new Image();
   image.src = game.art;
   image.alt = '';
+  const tag = document.createElement('small');
+  tag.className = 'tag';
+  tag.textContent = game.tag;
   const title = document.createElement('strong');
   title.textContent = game.title;
-  card.append(image, title);
+  card.append(image, tag, title);
   list.append(card);
 }
 document.addEventListener('click', event => {
   const card = event.target.closest('[data-game]');
   if (!card) return;
   const game = games.find(item => item.id === card.dataset.game);
+  if (!game) return;
   document.querySelector('#detail-art').src = game.art;
+  document.querySelector('#detail-tag').textContent = game.tag ?? '';
   document.querySelector('#detail-title').textContent = game.title;
+  document.querySelector('#detail-summary').textContent = game.summary ?? '';
   document.querySelector('#play').href = game.url;
+  document.querySelector('#play-label').textContent = game.cta ?? '게임 플레이';
+  const repo = document.querySelector('#repo');
+  if (game.repo) {
+    repo.href = game.repo;
+    repo.hidden = false;
+  } else {
+    repo.hidden = true;
+    repo.removeAttribute('href');
+  }
   dialog.showModal();
 });
 document.querySelector('.close').onclick = () => dialog.close();

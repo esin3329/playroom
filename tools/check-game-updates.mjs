@@ -41,6 +41,17 @@ const games = [
     workflows: ['CI'],
     manualDeployWarning: 'worker / wrangler deploy --dry-run: CI는 번들만 검증하며 최신 커밋의 자동 배포는 확인하지 않습니다.',
   },
+  {
+    repo: 'terrarium-daemon',
+    id: 'terrarium-daemon',
+    title: '테라리움 데몬',
+    pageUrl: 'https://terrarium-daemon.qlqlf2226.workers.dev/',
+    healthUrl: 'https://terrarium-daemon.qlqlf2226.workers.dev/health',
+    manifestUrl: 'https://terrarium-daemon.qlqlf2226.workers.dev/manifest.webmanifest',
+    healthKind: 'terrarium-daemon',
+    workflows: ['CI'],
+    manualDeployWarning: 'cloudflare / wrangler deploy --dry-run: CI는 번들만 검증하며 최신 커밋의 자동 배포는 확인하지 않습니다.',
+  },
 ];
 
 const headers = {
@@ -186,12 +197,30 @@ for (const game of games) {
         throw new Error(`${game.healthUrl}의 프로덕션 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
       }
       console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, status=ok, environment=${health.environment}`);
+    } else if (game.healthKind === 'terrarium-daemon') {
+      if (health?.ok !== true || health.service !== 'terrarium-daemon-server' || !Number.isInteger(health.engineVersion)) {
+        throw new Error(`${game.healthUrl}의 ok, service 또는 engineVersion 값이 올바르지 않습니다: ${JSON.stringify(health)}`);
+      }
+      console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, ok=true, db=${health.db ?? 'unknown'}, engineVersion=${health.engineVersion}`);
     } else {
       if (health.status !== 'ok' || health.dbOk !== true || !Number.isInteger(health.protocolVersion)) {
         throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
       }
       console.log(`  ✓ ${game.healthUrl} HTTP ${response.status}, status=ok, db=${health.db}, protocolVersion=${health.protocolVersion}`);
     }
+  }
+
+  if (game.manifestUrl) {
+    const response = await fetch(game.manifestUrl, {
+      headers: { 'Cache-Control': 'no-cache' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`${game.manifestUrl}: HTTP ${response.status}`);
+    const manifest = await response.json();
+    if (manifest?.display !== 'standalone' || !Array.isArray(manifest.icons) || manifest.icons.length === 0) {
+      throw new Error(`${game.manifestUrl}의 PWA 매니페스트에는 standalone 표시 모드와 하나 이상의 아이콘이 필요합니다.`);
+    }
+    console.log(`  ✓ ${game.manifestUrl} HTTP ${response.status}, PWA standalone (${manifest.icons.length} icons)`);
   }
 
   if (game.readyUrl) {

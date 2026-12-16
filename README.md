@@ -2,6 +2,17 @@
 
 라스트엠버, 네온바스티온, 오르빗 아레나, 아이들 게임 서버, 테라리움 데몬을 소개하는 정적 게임 전시관입니다. 카드를 선택하면 상세 모달에 프로젝트 요약, 게임 플레이 또는 관리자 페이지 열기 버튼, GitHub 저장소 링크가 표시됩니다. 공개 URL과 저장소 링크는 `games.js`에서 관리하고 전시 이미지는 로컬 파일로 보관합니다. 게임 소스나 빌드 산출물은 이 저장소에 복사하지 않습니다.
 
+## Cloudflare Workers 배포
+
+저장소 루트에서 공개 파일만 `.wrangler-assets/`에 모은 뒤 Cloudflare Workers Static Assets로 배포합니다.
+
+```sh
+node tools/cf-stage-assets.mjs
+npx --yes wrangler@4.173.1 deploy
+```
+
+[Cloudflare Workers](https://playroom.qlqlf2226.workers.dev/)가 기본 주소이며 [GitHub Pages](https://esin3329.github.io/playroom/)도 미러로 계속 운영합니다.
+
 ## 게임 업데이트 반영 흐름
 
 1. 각 게임 저장소의 기본 브랜치(`idle-game-server`는 `master`, 나머지는 `main`)에 변경을 반영합니다.

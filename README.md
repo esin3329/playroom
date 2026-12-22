@@ -13,6 +13,10 @@ npx --yes wrangler@4.173.1 deploy
 
 [Cloudflare Workers](https://playroom.qlqlf2226.workers.dev/)가 기본 주소이며 [GitHub Pages](https://esin3329.github.io/playroom/)도 미러로 계속 운영합니다.
 
+## CI
+
+`main`에 푸시하거나 Pull Request를 열면 GitHub Actions(`.github/workflows/ci.yml`)가 JavaScript 문법 검사, `check-game-updates.mjs --offline`, `cf-stage-assets.mjs` 스테이징을 실행합니다. 배포는 하지 않습니다.
+
 ## 게임 업데이트 반영 흐름
 
 1. 각 게임 저장소의 기본 브랜치(`idle-game-server`는 `master`, 나머지는 `main`)에 변경을 반영합니다.
@@ -27,6 +31,14 @@ npx --yes wrangler@4.173.1 deploy
 
 ```sh
 node tools/check-game-updates.mjs
+```
+
+검사 하나가 실패해도 나머지를 계속 진행하고, 마지막에 실패 목록을 모아 출력한 뒤 종료 코드 1로 끝납니다. 앞 검사의 결과가 있어야 하는 검사(예: CI 실행이 없을 때의 `deploy` 잡)는 건너뜁니다.
+
+네트워크 없이 `games.js`와 검사 목록의 정합성(ID, 공개 URL, 저장소 링크, 전시 이미지)만 확인하려면 `--offline`을 붙입니다.
+
+```sh
+node tools/check-game-updates.mjs --offline
 ```
 
 Node.js 24 기준으로 작성했으며 패키지 설치는 필요 없습니다. 이 명령은 읽기 전용이며 커밋, 푸시, 배포 재실행을 하지 않습니다. 최신 커밋의 배포가 아직 진행 중이면 실패하므로, 해당 Actions 실행이 끝난 뒤 다시 실행합니다. GitHub의 익명 API 사용량 제한에 걸리면 환경 변수 `GITHUB_TOKEN`에 읽기 권한 토큰을 지정할 수 있습니다.

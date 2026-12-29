@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 import { runInNewContext } from 'node:vm';
 
@@ -32,17 +32,6 @@ if (!gamesDecl) throw new Error('Missing games declaration in games.js');
 const games = runInNewContext(gamesDecl + '; games', Object.create(null), { timeout: 1000 });
 if (!Array.isArray(games)) throw new Error('Expected a games array');
 for (const game of games) files.add(game.art);
-
-// play/에 직접 싣는 게임은 폴더째 배포한다. 정해진 확장자가 아니면 실수로 공개되지 않도록 멈춘다.
-for (const entry of await readdir(join(root, 'play'), { recursive: true, withFileTypes: true })) {
-  if (entry.isDirectory()) continue;
-  const name = relative(root, join(entry.parentPath, entry.name)).split(sep).join('/');
-  if (!/\.(html|css|js|woff2|txt)$/.test(name)) throw new Error('Unexpected file under play/: ' + name);
-  files.add(name);
-}
-for (const game of games) {
-  if (/^play\//.test(game.url) && !files.has(game.url + 'index.html')) throw new Error('Missing local game page: ' + game.url);
-}
 
 for (const name of files) {
   const path = await source(name);

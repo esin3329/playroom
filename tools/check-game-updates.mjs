@@ -59,6 +59,10 @@ const games = [
     workflows: ['CI'],
     manualDeployWarning: 'cloudflare / wrangler deploy --dry-run: CI는 번들만 검증하며 최신 커밋의 자동 배포는 확인하지 않습니다.',
   },
+  // 이 저장소의 play/에 소스를 함께 두는 게임. 원격 저장소와 Actions 대신 로컬 파일과 전시관 배포 주소를 검사한다.
+  { local: true, repo: 'hwatu', title: '도깨비판' },
+  { local: true, repo: 'camo', title: '둔갑' },
+  { local: true, repo: 'salvage', title: '폐장 후' },
 ];
 
 const headers = {
@@ -125,7 +129,9 @@ async function checkArt(id, art) {
   }
 }
 
-const expectedPageUrl = game => game.pageUrl ?? `https://${owner}.github.io/${game.repo}/`;
+const playroomUrl = 'https://playroom.qlqlf2226.workers.dev/';
+const expectedRepoUrl = game => `https://github.com/${owner}/${game.local ? `playroom/tree/main/play/${game.repo}` : game.repo}`;
+const expectedPageUrl = game => game.local ? `play/${game.repo}/` : game.pageUrl ?? `https://${owner}.github.io/${game.repo}/`;
 
 async function checkGallery() {
   console.log('games.js');
@@ -165,11 +171,15 @@ async function checkGallery() {
       }
     });
     await check('games.js', () => {
-      if (entry.repo !== `https://github.com/${owner}/${game.repo}`) {
+      if (entry.repo !== expectedRepoUrl(game)) {
         throw new Error(`games.js에서 ${id}의 GitHub 저장소 URL이 일치하지 않습니다.`);
       }
     });
     await check('games.js', () => checkArt(id, entry.art));
+    if (game.local) await check('games.js', async () => {
+      const html = await readFile(new URL(`play/${game.repo}/index.html`, repoRoot), 'utf8');
+      if (!html.includes(`<title>${game.title}`)) throw new Error(`play/${game.repo}/index.html에서 ${game.title} 제목을 확인할 수 없습니다.`);
+    });
   }
 }
 
@@ -221,7 +231,7 @@ async function checkActions(game) {
 }
 
 async function checkPage(game) {
-  const pageUrl = expectedPageUrl(game);
+  const pageUrl = new URL(expectedPageUrl(game), playroomUrl).href;
   const page = await check(game.repo, () => read(pageUrl, 'text'));
   if (page) {
     await check(game.repo, () => {
@@ -286,7 +296,7 @@ await checkGallery();
 if (!offline) {
   for (const game of games) {
     console.log(`\n${game.repo}`);
-    await checkActions(game);
+    if (!game.local) await checkActions(game);
     await checkPage(game);
     if (game.healthUrl) await check(game.repo, () => checkHealth(game));
     if (game.manifestUrl) await check(game.repo, () => checkManifest(game));

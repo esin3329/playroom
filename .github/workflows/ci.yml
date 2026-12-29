@@ -21,6 +21,10 @@ jobs:
           node --check games.js
           node --check tools/cf-stage-assets.mjs
           node --check tools/check-game-updates.mjs
+          node --check tools/fetch-game-fonts.mjs
+          for file in play/*/*.js; do node --input-type=module --check < "$file"; done
+      - name: 게임 규칙 테스트
+        run: node --test tests/*.test.mjs
       - name: games.js와 검사 목록 정합성
         run: node tools/check-game-updates.mjs --offline
       - name: 배포 파일 스테이징

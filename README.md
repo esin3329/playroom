@@ -1,6 +1,24 @@
 # PLAYROOM
 
-라스트엠버, 네온바스티온, 오르빗 아레나, 아이들 게임 서버, 테라리움 데몬을 소개하는 정적 게임 전시관입니다. 카드를 선택하면 상세 모달에 프로젝트 요약, 게임 플레이 또는 관리자 페이지 열기 버튼, GitHub 저장소 링크가 표시됩니다. 공개 URL과 저장소 링크는 `games.js`에서 관리하고 전시 이미지는 로컬 파일로 보관합니다. 게임 소스나 빌드 산출물은 이 저장소에 복사하지 않습니다.
+라스트엠버, 네온바스티온, 오르빗 아레나, 아이들 게임 서버, 테라리움 데몬, 도깨비판, 둔갑, 폐장 후를 소개하는 정적 게임 전시관입니다. 카드를 선택하면 상세 모달에 프로젝트 요약, 게임 플레이 또는 관리자 페이지 열기 버튼, GitHub 저장소 링크가 표시됩니다. 공개 URL과 저장소 링크는 `games.js`에서 관리하고 전시 이미지는 로컬 파일로 보관합니다. 별도 저장소가 있는 게임의 소스나 빌드 산출물은 이 저장소에 복사하지 않습니다. 예외로 도깨비판, 둔갑, 폐장 후는 따로 저장소를 두지 않고 `play/`에 소스를 함께 보관합니다.
+
+## play/에 있는 게임
+
+| 폴더 | 게임 | 내용 |
+| --- | --- | --- |
+| `play/hwatu/` | 도깨비판 | 화투 족보와 고/스톱을 쓰는 로그라이크 덱빌더 |
+| `play/camo/` | 둔갑 | 인형에 색을 칠해 숨는 3D 숨바꼭질 |
+| `play/salvage/` | 폐장 후 | 폐백화점에서 물건을 빼내는 1인칭 탈출 호러 |
+| `play/shared/` | 공용 | 입력, 소리, 글꼴, three.js 번들 |
+
+빌드 없이 정적 파일로 실행되며 외부 서버에 요청하지 않습니다. 진행 상황은 브라우저의 `localStorage`에만 저장합니다. 그림과 소리는 코드로 만들고, 글꼴은 Google Fonts의 OFL 글꼴에서 쓰는 글자만 추려 `play/shared/fonts/`에 둡니다. 게임 문구를 바꾸면 글꼴을 다시 추려야 합니다.
+
+```sh
+node tools/fetch-game-fonts.mjs   # 글꼴 다시 추리기 (네트워크 필요)
+node --test tests/*.test.mjs      # 규칙과 매장 생성 테스트
+```
+
+주소 끝에 `?debug`를 붙이면 콘솔에서 `window.__game`으로 상태를 들여다볼 수 있습니다.
 
 ## Cloudflare Workers 배포
 
@@ -15,7 +33,7 @@ npx --yes wrangler@4.173.1 deploy
 
 ## CI
 
-`main`에 푸시하거나 Pull Request를 열면 GitHub Actions(`.github/workflows/ci.yml`)가 JavaScript 문법 검사, `check-game-updates.mjs --offline`, `cf-stage-assets.mjs` 스테이징을 실행합니다. 배포는 하지 않습니다.
+`main`에 푸시하거나 Pull Request를 열면 GitHub Actions(`.github/workflows/ci.yml`)가 JavaScript 문법 검사, `play/` 게임의 규칙 테스트, `check-game-updates.mjs --offline`, `cf-stage-assets.mjs` 스테이징을 실행합니다. 배포는 하지 않습니다.
 
 ## 게임 업데이트 반영 흐름
 
@@ -26,8 +44,10 @@ npx --yes wrangler@4.173.1 deploy
    - **orbit-arena-server**: `CI`의 `test`·`supabase`·`docker`·`cloudflare` 잡이 Node 서버와 Cloudflare Workers 경로를 검증합니다. 이어지는 `deploy` 잡은 Cloudflare 자격 증명이 있을 때 Workers에 배포하고 `/health`를 확인하며, 자격 증명이 없으면 배포와 프로덕션 헬스체크를 건너뜁니다. 브라우저 클라이언트와 WebSocket/REST 서버는 같은 Workers 주소를 사용합니다.
    - **idle-game-server**의 기본 브랜치는 `master`이며 `CI`가 `unit`·`postgres`·`worker` 잡을 실행합니다. `worker` 잡은 `wrangler deploy --dry-run`으로 번들만 검증합니다. 실제 배포는 `npm run deploy:cloudflare`로 진행합니다. 라이브 `/health`와 `/ready`가 모두 정상이어도 `check-game-updates.mjs`는 최신 커밋의 배포 여부를 확인할 수 없다는 경고를 출력합니다. Cloudflare Workers(`https://idle-game-server.qlqlf2226.workers.dev/`)는 Hono 게임 API(`/api/*`), 운영자용 Admin 페이지(`/`), `/health`, `/ready`를 제공합니다. 실제 게임 **Core Forge**는 Unity Android 클라이언트입니다.
    - **terrarium-daemon**의 `main` 브랜치에서 `CI`(`server`·`engine-parity`·`cloudflare` dry-run)가 실행되며, Cloudflare Workers + Durable Objects(`https://terrarium-daemon.qlqlf2226.workers.dev/`)가 웹앱/PWA와 REST API를 함께 제공합니다. 실제 배포는 `npm run cf:deploy`로 수동 진행하므로 `check-game-updates.mjs`는 최신 커밋 자동 배포 여부를 확인할 수 없다는 경고를 출력합니다. 데스크톱용 Unity 오버레이 클라이언트도 저장소에서 함께 유지합니다.
-3. 다섯 저장소의 공개 URL이 그대로라면 게임이나 서버를 업데이트해도 playroom에 파일을 복사하거나 전시관을 다시 배포할 필요가 없습니다. 전시 정보나 링크가 바뀌면 `games.js`를 수정하고, 대표 이미지가 바뀌면 로컬 파일도 교체합니다. 라스트엠버는 Cloudflare Pages로, 오르빗 아레나와 아이들 게임 서버는 각각 Cloudflare Workers의 게임과 Admin 페이지로 연결합니다. 테라리움 데몬은 Cloudflare Workers의 웹앱/PWA로 연결합니다.
+3. 위 다섯 저장소의 공개 URL이 그대로라면 게임이나 서버를 업데이트해도 playroom에 파일을 복사하거나 전시관을 다시 배포할 필요가 없습니다. 전시 정보나 링크가 바뀌면 `games.js`를 수정하고, 대표 이미지가 바뀌면 로컬 파일도 교체합니다. 라스트엠버는 Cloudflare Pages로, 오르빗 아레나와 아이들 게임 서버는 각각 Cloudflare Workers의 게임과 Admin 페이지로 연결합니다. 테라리움 데몬은 Cloudflare Workers의 웹앱/PWA로 연결합니다.
 4. 아래 명령으로 다섯 저장소의 최신 기본 브랜치 커밋, 해당 커밋의 필수 GitHub Actions 성공 기록, 공개 페이지 응답을 확인합니다. `check-game-updates.mjs`는 `games.js`의 전시 목록을 직접 읽고 검사 목록과 대조합니다. 양쪽에 중복 ID가 없고 모든 전시 항목과 검사 대상이 일대일로 대응하는지 확인합니다. 각 항목의 공개 URL(`url`)과 GitHub 저장소 링크(`repo`)가 예상 주소와 일치하는지, 전시 이미지 경로(`art`)가 저장소 내부의 실제 일반 파일을 가리키는지도 검사합니다. Last Ember는 Cloudflare Pages 문서가 최신 GitHub Pages 미러와 일치하는지와 `/api/health`의 `ok`, `simVersion`을 추가로 검사합니다. Orbit Arena는 `deploy` 잡의 프로덕션 헬스체크 단계와 라이브 `/health`의 `status`, `dbOk`, `protocolVersion`을 검사합니다. `idle-game-server`는 `/health`의 `status`, `uptime`, `environment`와 `/ready`의 `status`, `checks.database`를 검사합니다. `terrarium-daemon`은 `/health`의 `ok=true`, `service=terrarium-daemon-server`, 정수형 `engineVersion`을 검사하고 `db` 값을 출력합니다. `manifest.webmanifest`에서는 `display=standalone`과 아이콘이 하나 이상 있는지 확인합니다.
+
+`play/`의 게임은 원격 저장소가 없으므로 `play/<폴더>/index.html`의 제목과 전시관 배포 주소의 페이지만 확인합니다. 이 게임들을 고치면 전시관을 다시 배포해야 반영됩니다.
 
 ```sh
 node tools/check-game-updates.mjs

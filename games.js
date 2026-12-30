@@ -14,13 +14,15 @@ const games = [
 ];
 const list = document.querySelector('#games');
 const dialog = document.querySelector('dialog');
-for (const game of games) {
+for (const [index, game] of games.entries()) {
   const card = document.createElement('button');
   card.className = 'card';
   card.dataset.game = game.id;
   const image = new Image();
   image.src = game.art;
   image.alt = '';
+  image.decoding = 'async';
+  if (index >= 2) image.loading = 'lazy';
   const tag = document.createElement('small');
   tag.className = 'tag';
   tag.textContent = game.tag;

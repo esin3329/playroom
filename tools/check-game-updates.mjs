@@ -59,6 +59,29 @@ const games = [
     workflows: ['CI'],
     manualDeployWarning: 'cloudflare / wrangler deploy --dry-run: CI는 번들만 검증하며 최신 커밋의 자동 배포는 확인하지 않습니다.',
   },
+  {
+    repo: 'dokkaebi-hwatu',
+    title: '도깨비판',
+    pageUrl: 'https://dokkaebi-hwatu.qlqlf2226.workers.dev/',
+    workflows: ['CI'],
+    manualDeployWarning: 'verify / wrangler deploy --dry-run: CI는 번들만 검증하며 최신 커밋의 자동 배포는 확인하지 않습니다.',
+  },
+  {
+    repo: 'dungap',
+    title: '둔갑',
+    pageUrl: 'https://dungap.qlqlf2226.workers.dev/',
+    workflows: ['CI'],
+    manualDeployWarning: 'verify / wrangler deploy --dry-run: CI는 번들만 검증하며 최신 커밋의 자동 배포는 확인하지 않습니다.',
+  },
+  {
+    repo: 'after-hours',
+    title: '폐장 후',
+    pageUrl: 'https://after-hours.qlqlf2226.workers.dev/',
+    healthUrl: 'https://after-hours.qlqlf2226.workers.dev/health',
+    healthKind: 'after-hours',
+    workflows: ['CI'],
+    manualDeployWarning: 'verify / wrangler deploy --dry-run: CI는 번들만 검증하며 최신 커밋의 자동 배포는 확인하지 않습니다.',
+  },
 ];
 
 const headers = {
@@ -257,6 +280,11 @@ async function checkHealth(game) {
       throw new Error(`${game.healthUrl}의 ok, service 또는 engineVersion 값이 올바르지 않습니다: ${JSON.stringify(health)}`);
     }
     console.log(`  ✓ ${game.healthUrl} HTTP ${status}, ok=true, db=${health.db ?? 'unknown'}, engineVersion=${health.engineVersion}`);
+  } else if (game.healthKind === 'after-hours') {
+    if (health?.ok !== true || health.service !== 'after-hours' || !Number.isInteger(health.version)) {
+      throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);
+    }
+    console.log(`  ✓ ${game.healthUrl} HTTP ${status}, ok=true, version=${health.version}`);
   } else {
     if (health?.status !== 'ok' || health.dbOk !== true || !Number.isInteger(health.protocolVersion)) {
       throw new Error(`${game.healthUrl}의 헬스체크 응답이 정상이 아닙니다: ${JSON.stringify(health)}`);

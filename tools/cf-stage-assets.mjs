@@ -57,6 +57,12 @@ await writeFile(join(output, '_headers'), `/*
   Cache-Control: no-cache
 /manifest.webmanifest
   Cache-Control: no-cache
+/*.webp
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/*.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/*.svg
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 `);
 
 const staged = [...files, '_headers'].sort();

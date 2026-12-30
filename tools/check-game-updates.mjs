@@ -40,8 +40,8 @@ const games = [
   {
     repo: 'idle-game-server',
     id: 'idle-game-server',
-    title: 'idle-game-server Admin',
-    pageUrl: 'https://idle-game-server.qlqlf2226.workers.dev/',
+    title: 'CORE FORGE',
+    pageUrl: 'https://core-forge-web.qlqlf2226.workers.dev/',
     healthUrl: 'https://idle-game-server.qlqlf2226.workers.dev/health',
     readyUrl: 'https://idle-game-server.qlqlf2226.workers.dev/ready',
     healthKind: 'idle-game-server',

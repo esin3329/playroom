@@ -82,6 +82,28 @@ const games = [
     workflows: ['CI'],
     manualDeployWarning: 'verify / wrangler deploy --dry-run: CI는 번들만 검증하며 최신 커밋의 자동 배포는 확인하지 않습니다.',
   },
+  // 2027 AAA Lineup은 별도 GitHub 저장소 없이 하나의 공개 페이지에서 네 게임을 실행한다.
+  // 저장소가 없어 Actions 검사는 건너뛰고 공개 페이지 응답만 확인한다.
+  {
+    id: 'iron-shroud',
+    title: 'Antigravity Studios — 2027 AAA Lineup',
+    pageUrl: 'https://aaa-lineup-2027.cloud.run/',
+  },
+  {
+    id: 'kurokage',
+    title: 'Antigravity Studios — 2027 AAA Lineup',
+    pageUrl: 'https://aaa-lineup-2027.cloud.run/',
+  },
+  {
+    id: 'resonance',
+    title: 'Antigravity Studios — 2027 AAA Lineup',
+    pageUrl: 'https://aaa-lineup-2027.cloud.run/',
+  },
+  {
+    id: 'valkyrie',
+    title: 'Antigravity Studios — 2027 AAA Lineup',
+    pageUrl: 'https://aaa-lineup-2027.cloud.run/',
+  },
 ];
 
 const headers = {
@@ -102,6 +124,13 @@ async function read(url, format, requestHeaders = { 'Cache-Control': 'no-cache' 
 
 async function githubJson(path) {
   return (await read(`https://api.github.com${path}`, 'json', headers)).body;
+}
+
+// 같은 pageUrl을 공유하는 항목이 여러 개면 fetch는 한 번만 수행한다.
+const pageCache = new Map();
+function readPage(pageUrl) {
+  if (!pageCache.has(pageUrl)) pageCache.set(pageUrl, read(pageUrl, 'text'));
+  return pageCache.get(pageUrl);
 }
 
 const failures = [];
@@ -148,7 +177,12 @@ async function checkArt(id, art) {
   }
 }
 
-const expectedPageUrl = game => game.pageUrl ?? `https://${owner}.github.io/${game.repo}/`;
+// 공개 페이지 주소. 저장소 기반 게임은 GitHub Pages를, 외부 웹 전용 게임은 pageUrl을 그대로 쓴다.
+const expectedPageUrl = game => {
+  if (game.pageUrl) return game.pageUrl;
+  if (game.repo) return `https://${owner}.github.io/${game.repo}/`;
+  throw new Error(`${game.id ?? game.repo} 항목에 pageUrl도 repo도 없습니다. 공개 페이지 주소를 알 수 없습니다.`);
+};
 
 async function checkGallery() {
   console.log('games.js');
@@ -188,8 +222,12 @@ async function checkGallery() {
       }
     });
     await check('games.js', () => {
-      if (entry.repo !== `https://github.com/${owner}/${game.repo}`) {
-        throw new Error(`games.js에서 ${id}의 GitHub 저장소 URL이 일치하지 않습니다.`);
+      if (game.repo) {
+        if (entry.repo !== `https://github.com/${owner}/${game.repo}`) {
+          throw new Error(`games.js에서 ${id}의 GitHub 저장소 URL이 일치하지 않습니다.`);
+        }
+      } else if (entry.repo) {
+        throw new Error(`games.js에서 ${id}는 GitHub 저장소가 없는 외부 웹 전용 게임이므로 repo를 비워야 합니다: ${entry.repo}`);
       }
     });
     await check('games.js', () => checkArt(id, entry.art));
@@ -244,17 +282,18 @@ async function checkActions(game) {
 }
 
 async function checkPage(game) {
+  const scope = game.repo ?? game.id;
   const pageUrl = expectedPageUrl(game);
-  const page = await check(game.repo, () => read(pageUrl, 'text'));
+  const page = await check(scope, () => readPage(pageUrl));
   if (page) {
-    await check(game.repo, () => {
+    await check(scope, () => {
       if (!page.body.includes(`<title>${game.title}`)) throw new Error(`${pageUrl}에서 ${game.title} 제목을 확인할 수 없습니다.`);
       console.log(`  ✓ ${pageUrl} HTTP ${page.status}, ${game.title} 확인`);
     });
   }
 
   if (game.mirrorUrl) {
-    await check(game.repo, async () => {
+    await check(scope, async () => {
       const mirror = await read(game.mirrorUrl, 'text');
       if (!page) return;
       if (mirror.body !== page.body) throw new Error(`${pageUrl} 문서가 최신 정적 미러 ${game.mirrorUrl}와 다릅니다.`);
@@ -313,12 +352,14 @@ await checkGallery();
 
 if (!offline) {
   for (const game of games) {
-    console.log(`\n${game.repo}`);
-    await checkActions(game);
+    const scope = game.repo ?? game.id;
+    console.log(`\n${scope}`);
+    // 외부 웹 전용 게임은 GitHub 저장소가 없어 Actions 검사를 건너뛴다.
+    if (game.repo) await checkActions(game);
     await checkPage(game);
-    if (game.healthUrl) await check(game.repo, () => checkHealth(game));
-    if (game.manifestUrl) await check(game.repo, () => checkManifest(game));
-    if (game.readyUrl) await check(game.repo, () => checkReady(game));
+    if (game.healthUrl) await check(scope, () => checkHealth(game));
+    if (game.manifestUrl) await check(scope, () => checkManifest(game));
+    if (game.readyUrl) await check(scope, () => checkReady(game));
   }
 }
 
